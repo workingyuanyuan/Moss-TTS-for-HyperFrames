@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cp, mkdir, readFile, writeFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { temp, ROOT, run, cleanEnv, fakeEnv, preload, saveJson } from './helpers.mjs';
+import { json, exists } from '../scripts/lib/common.mjs';
+
+test('release copy verifies checksums and runs standalone CLI and bridge with source imports blocked', async t => {
+  const dir=await temp(t), source=join(dir,'portable source'), installed=join(dir,'installed skill'), project=join(dir,'other project');
+  await mkdir(source);await mkdir(project);
+  for (const item of ['package.json','SKILL.md','README.md','agents','references','scripts']) await cp(join(ROOT,item),join(source,item),{recursive:true});
+  const installer=join(source,'scripts','install.mjs');
+  const result=run(installer,['--to',installed],{cwd:dir});assert.equal(result.status,0,result.stderr);
+  const manifest=await json(join(installed,'INSTALLATION.json'));
+  assert.equal(manifest.version,'1.0.0');assert.ok(manifest.files.length>=10);
+  assert.equal(await exists(join(installed,'.git')),false);assert.equal(await exists(join(installed,'node_modules')),false);assert.equal(await exists(join(installed,'test')),false);
+  const verify=run(join(installed,'scripts','install.mjs'),['--verify',installed],{cwd:dir});assert.equal(verify.status,0,verify.stderr);
+  const mock=await preload(dir);
+  const guard=join(dir,'guard.mjs');
+  await writeFile(guard,`import {registerHooks} from 'node:module';
+const blocked=${JSON.stringify([pathToFileURL(ROOT).href+'/',pathToFileURL(source).href+'/'])};
+registerHooks({load(url,context,next){if(blocked.some(p=>url.startsWith(p)))throw Error('Original source import forbidden');return next(url,context)}});
+await import(${JSON.stringify(pathToFileURL(mock).href)});`);
+  const env=cleanEnv({...fakeEnv,NODE_OPTIONS:`--import="${pathToFileURL(guard).href}"`});
+  const cli=join(installed,'scripts','moss-tts.mjs');
+  const version=run(cli,['--version'],{env,cwd:project});assert.equal(version.stdout.trim(),'1.0.0');
+  const synth=run(cli,['synth','--provider','moss','--text','hello','--out','narration.wav'],{env,cwd:project});assert.equal(synth.status,0,synth.stderr);
+  assert.equal((await json(join(project,'narration.wav.json'))).path,'narration.wav');
+  await saveJson(join(project,'request.json'),{provider:'auto',lines:[{id:'01',text:'hello'}]});
+  const bridge=run(join(installed,'scripts','hyperframes-engine.mjs'),['--provider','moss','--request','request.json','--hyperframes','.', '--only','tts','--alignment','none'],{env,cwd:project});assert.equal(bridge.status,0,bridge.stderr);
+  assert.equal((await json(join(project,'audio_meta.json'))).tts_provider,'moss');
+  const denied=run(installer,['--to',join(dir,'.codex','moss-tts')],{cwd:dir});assert.notEqual(denied.status,0);assert.equal(await exists(join(dir,'.codex')),false);
+  await writeFile(join(installed,'README.md'),'tampered');
+  const tamper=run(join(installed,'scripts','install.mjs'),['--verify',installed],{cwd:dir});assert.notEqual(tamper.status,0);assert.match(tamper.stderr,/Checksum/);
+  assert.equal((await readdir(dir)).some(p=>p.startsWith('.moss-install')),false);
+});

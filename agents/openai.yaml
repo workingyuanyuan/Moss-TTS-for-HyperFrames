@@ -1,0 +1,6 @@
+interface:
+  display_name: "Moss-TTS"
+  short_description: "依使用者明確選擇，以 Moss 產生可攜旁白並接入 HyperFrames"
+  default_prompt: "使用 $moss-tts 為這份稿件產生旁白，並依需求提供字幕時間戳。"
+policy:
+  allow_implicit_invocation: false
