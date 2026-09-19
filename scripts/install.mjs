@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { parseArgs, exists, safePath, json, jsonText, sha256, reportError } from './lib/common.mjs';
+import { parseArgs, exists, safePath, json, jsonText, sha256, reportError, isMain } from './lib/common.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RELEASE = ['package.json', 'README.md', 'SKILL.md', 'agents', 'references', 'scripts'];
@@ -69,7 +69,7 @@ export async function install(destination) {
   } finally { await rm(stage, { recursive: true, force: true }); }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   (async () => {
     const o = parseArgs(process.argv.slice(2), ['to', 'verify']);
     if (!!o.to === !!o.verify) throw Error('Use --to <new directory> or --verify <installed directory>.');

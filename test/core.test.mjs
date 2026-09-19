@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { main } from '../scripts/moss-tts.mjs';
 import { speech, requestApi, voices, wavInfo } from '../scripts/lib/api.mjs';
-import { commitFiles, exists, json } from '../scripts/lib/common.mjs';
+import { commitFiles, exists, json, childEnv } from '../scripts/lib/common.mjs';
 import { validateWords } from '../scripts/lib/alignment.mjs';
 import { temp, fakeEnv, wav, mockFetch, CLI, run, cleanEnv, preload, FAKE_KEY } from './helpers.mjs';
 
@@ -105,4 +105,13 @@ test('real CLI in clean environment requires explicit selection before mock HTTP
   assert.notEqual(run(CLI, args, { env }).status, 0); assert.equal(await exists(log), false);
   const r = run(CLI, [...args, '--provider', 'moss'], { env });
   assert.equal(r.status, 0, r.stderr); assert.equal(await readFile(log, 'utf8'), 'POST\n');
+});
+
+test('case-insensitive Windows environment names cannot leak selection or Moss credentials', () => {
+  assert.deepEqual(childEnv({moss_api_key:FAKE_KEY,Moss_Tts_Selection:'moss',hf_media_engine:'recursive',Hf_Tts_Provider:'moss',PATH:'tools'}),{PATH:'tools'});
+});
+
+test('Windows CLI accepts case-insensitive paths', {skip: process.platform !== 'win32'}, () => {
+  const r=run(CLI.toLowerCase(),['--version']);
+  assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),'1.0.0');
 });

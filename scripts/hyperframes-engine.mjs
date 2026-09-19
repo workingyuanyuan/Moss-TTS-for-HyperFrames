@@ -4,7 +4,7 @@ import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_MODEL, apiKey, speech, validateSpeech } from './lib/api.mjs';
 import { align, resolveTranscriber } from './lib/alignment.mjs';
-import { parseArgs, selectMoss, safeId, safePath, inside, preflight, commitFiles, stageAt, exists, json, jsonText, sha256, round, childEnv, nodeProcess, reportError } from './lib/common.mjs';
+import { parseArgs, selectMoss, safeId, safePath, inside, preflight, commitFiles, stageAt, exists, json, jsonText, sha256, round, childEnv, nodeProcess, reportError, isMain } from './lib/common.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const VALUES = ['request', 'hyperframes', 'out', 'only', 'provider', 'voice', 'model', 'speed', 'lang', 'alignment', 'transcribe-cli', 'default-engine', 'bgm-mode', 'sfx-lib', 'lyria-recipe', 'seed-seconds'];
@@ -104,6 +104,6 @@ export async function runEngine(argv, { env = process.env, fetchImpl = globalThi
   });
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === SELF) {
+if (isMain(import.meta.url)) {
   runEngine(process.argv.slice(2)).then(meta => console.log(`Moss audio: ${meta.voices.length} voice(s), ${meta.total_duration_s}s`)).catch(reportError);
 }

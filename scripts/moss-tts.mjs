@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { resolve, join, dirname, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { apiKey, speech, voices, DEFAULT_MODEL, validateSpeech } from './lib/api.mjs';
-import { parseArgs, selectMoss, preflight, commitFiles, stageAt, json, jsonText, sha256, round, nodeProcess, reportError, exists } from './lib/common.mjs';
+import { parseArgs, selectMoss, preflight, commitFiles, stageAt, json, jsonText, sha256, round, nodeProcess, reportError, exists, isMain } from './lib/common.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HELP = `Moss-TTS — Node.js 22+
@@ -84,4 +84,4 @@ export async function main(argv, { env = process.env, fetchImpl = globalThis.fet
   throw Error(`Unknown command: ${cmd}. Use --help.`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).catch(reportError);
+if (isMain(import.meta.url)) main(process.argv.slice(2)).catch(reportError);

@@ -2,11 +2,18 @@ import { lstat, mkdir, readFile, writeFile, rename, rm, mkdtemp, open } from 'no
 import { dirname, resolve, parse, join, relative, isAbsolute } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 export const json = async p => JSON.parse(await readFile(p, 'utf8'));
 export const jsonText = x => JSON.stringify(x, null, 2) + '\n';
 export const sha256 = x => createHash('sha256').update(x).digest('hex');
 export const round = x => Math.round(x * 1000) / 1000;
+
+export function isMain(url) {
+  try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(url)); }
+  catch { return false; }
+}
 
 export function parseArgs(argv, values, switches = []) {
   const out = {};
@@ -109,7 +116,10 @@ export async function stageAt(parent, fn) {
 }
 
 export function childEnv(env = process.env) {
-  return Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('MOSS_') && !['HF_MEDIA_ENGINE', 'HF_TTS_PROVIDER'].includes(k)));
+  return Object.fromEntries(Object.entries(env).filter(([key]) => {
+    const k = key.toUpperCase();
+    return !k.startsWith('MOSS_') && !['HF_MEDIA_ENGINE', 'HF_TTS_PROVIDER'].includes(k);
+  }));
 }
 
 export async function nodeProcess(script, args, { cwd, env = childEnv(), timeout = 600000 } = {}) {
