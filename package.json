@@ -1,0 +1,15 @@
+{
+  "name": "moss-tts-skill",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Portable explicit-selection Moss speech CLI and HyperFrames bridge",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "bin": { "moss-tts": "./scripts/moss-tts.mjs" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:hyperframes": "node --test test/hyperframes-local.test.mjs",
+    "install:skill": "node scripts/install.mjs"
+  },
+  "files": ["SKILL.md", "README.md", "agents", "references", "scripts"]
+}
