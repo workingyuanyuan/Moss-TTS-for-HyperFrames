@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { appendFile, readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { main } from '../scripts/moss-tts.mjs';
 import { speech, requestApi, voices, wavInfo } from '../scripts/lib/api.mjs';
 import { commitFiles, exists, json, childEnv } from '../scripts/lib/common.mjs';
 import { validateWords } from '../scripts/lib/alignment.mjs';
-import { temp, fakeEnv, wav, mockFetch, CLI, run, cleanEnv, preload, FAKE_KEY } from './helpers.mjs';
+import { temp, fakeEnv, wav, mockFetch, CLI, ENGINE, run, cleanEnv, preload, FAKE_KEY } from './helpers.mjs';
 
 test('generic synthesis emits verified WAV, movable metadata and exact documented request', async t => {
   const dir = await temp(t), out = join(dir, 'voice.wav');
@@ -82,6 +82,40 @@ test('commit rollback restores prior file if metadata cannot be installed', asyn
   await assert.rejects(commitFiles([{ source, target }, { source, target: blocked }], true));
   assert.equal(await readFile(target, 'utf8'), 'old');
 });
+
+for (const script of [CLI, ENGINE]) {
+  const bridge = script === ENGINE;
+  test(`${bridge ? 'bridge' : 'synth'} --force restores audio when backing up metadata fails`, async t => {
+    const dir = await temp(t), mock = await preload(dir), meta = join(dir, 'meta.json');
+    const path = bridge ? 'assets/voice/01.wav' : 'voice.wav', out = join(dir, path);
+    const oldWav = wav(2), voice = { path, duration_s: 2 };
+    const oldMeta = JSON.stringify(bridge ? { voices: [{ id: '01', ...voice }], total_duration_s: 2 } : voice);
+    await mkdir(dirname(out), { recursive: true });
+    await writeFile(out, oldWav);
+    await writeFile(meta, oldMeta);
+    if (bridge) await writeFile(join(dir, 'audio_request.json'), JSON.stringify({ lines: [{ id: '01', text: 'hello' }] }));
+
+    // Fail only the metadata backup in this child, independent of OS path limits or permissions.
+    await appendFile(mock, `
+import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+const rename = fs.rename;
+fs.rename = async (from, to) => {
+  if (from === process.env.MOCK_META) throw Error('Metadata backup blocked');
+  return rename(from, to);
+};
+syncBuiltinESMExports();`);
+    const env = cleanEnv({ ...fakeEnv, NODE_OPTIONS: `--import="${pathToFileURL(mock).href}"`, MOCK_META: meta });
+    const args = bridge ? ['--hyperframes', dir, '--only', 'tts', '--alignment', 'none', '--out', meta]
+      : ['synth', '--text', 'hello', '--out', out, '--metadata', meta];
+    const result = run(script, [...args, '--provider', 'moss', '--force'], { env });
+    assert.equal(result.status, 1);
+    assert.ok((await readFile(out)).equals(oldWav), 'original WAV should be restored');
+    assert.equal(await readFile(meta, 'utf8'), oldMeta);
+    assert.match(result.stderr, /Metadata backup blocked/);
+    assert.deepEqual((await readdir(dir, { recursive: true })).filter(p => p.includes('.moss-')), []);
+  });
+}
 
 test('voice listing validates pagination and does not choose a voice', async () => {
   const response = { object: 'list', data: [{ id: 'v1', name: 'Voice' }], has_more: true, next_cursor: 'abc' };
