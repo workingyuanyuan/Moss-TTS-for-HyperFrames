@@ -88,11 +88,12 @@ export async function commitFiles(entries, force) {
       await preflight([target], replace);
       await mkdir(dirname(target), { recursive: true });
       const change = { target, installed: false, backup: null };
-      changes.push(change);
       if (await exists(target)) {
         change.backup = `${target}.moss-${randomUUID()}.bak`;
         await rename(target, change.backup);
       }
+      // A failed rename leaves no backup to restore and must not block earlier rollbacks.
+      changes.push(change);
       // Exclusive creation prevents an accidental clobber if another writer races us.
       const handle = await open(target, 'wx');
       change.installed = true;
